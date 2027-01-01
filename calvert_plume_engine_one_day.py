@@ -62,6 +62,24 @@ PINNED_DATES = {
     "2024-01-08": "Storm — winds from the east (plume over Paducah)",
     "2025-02-15": "Heavy rain — strong deposition",
     "2025-03-08": "Southeast winds (toward Benton)",
+    "2026-12-02": "Resident odor report (6:30 AM)",
+}
+# The day the page opens on when the address names none. Until now this was implicit: the page took the
+# LAST manifest entry, which is the latest-dated pinned day (2025-03-08), not the newest nightly day.
+# Named here so that pinning a later day does not silently change what visitors see first.
+LANDING_DATE = "2025-03-08"
+
+# --- RESIDENT ODOR REPORTS (Smell MyCity) ---
+# Odor reports residents filed through the Smell MyCity app (CMU CREATE Lab, https://smellmycity.org/data),
+# drawn on the map on the day they were filed (LAYERS -> LOCATIONS -> Resident Odor Reports). These are
+# EXAMPLE days added by hand, not a nightly feed: a day with no entry here shows no report layer.
+# `hour` is the local (Central) time the report was filed, as a decimal hour; `rating` is the app's
+# 1-5 scale (1 = just fine ... 5 = about as bad as it gets). Smell MyCity already skews each location
+# for privacy; the coordinates here are additionally rounded to 0.01 degree (about half a mile), and no
+# free text from the report is shown.
+RESIDENT_ODOR_REPORTS = {
+    "2026-12-02": [{"lat": 37.02, "lon": -88.31, "hour": 6.5, "rating": 2}],
+    "2026-12-03": [{"lat": 37.02, "lon": -88.31, "hour": 6.57, "rating": 2}],
 }
 
 # --- LANDMARK LOCATIONS: VETERINARY CLINICS ---
@@ -2802,6 +2820,7 @@ class CalvertCityPlumeEngine:
 
         # Landmark locations (veterinary clinics) embedded inline (tiny).
         vet_clinics_json = json.dumps(VET_CLINICS, separators=(',', ':'))
+        odor_reports_json = json.dumps(RESIDENT_ODOR_REPORTS, separators=(',', ':'))
         # Chemical-filter checkbox list, derived from the modeled set so it can't drift.
         dep_chem_names_json = json.dumps(DEFAULT_ACTIVE_CHEMICALS, separators=(',', ':'))
         dep_chem_labels_json = json.dumps(
@@ -3553,6 +3572,14 @@ class CalvertCityPlumeEngine:
         .loc-body.open {{ max-height:300px; opacity:1; }}
         .loc-swatch {{ width:11px; height:11px; border-radius:50%; flex-shrink:0; display:inline-block; }}
         .loc-swatch-vet {{ background:#0d9488; border:1.5px solid #fff; box-shadow:0 0 3px rgba(0,0,0,.4); }}
+        .loc-swatch-odor {{ background:#facc15; border:1.5px solid #111827; box-shadow:0 0 0 2px rgba(255,255,255,.85); }}
+        .leaflet-tooltip.odor-report-label {{ background:#111827; color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:6px; padding:4px 8px; font-size:12px; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,.45); white-space:nowrap; }}
+        .leaflet-tooltip.odor-report-label::before {{ display:none; }}
+        .odor-pop {{ font-size:12px; color:#f3f4f6; min-width:210px; max-width:250px; padding:11px 15px 12px 15px; box-sizing:border-box; line-height:1.5; }}
+        .odor-pop .op-title {{ font-weight:600; font-size:13px; color:#fff; margin-bottom:3px; padding-right:16px; }}
+        .odor-pop .op-note {{ color:#9ca3af; font-size:11px; margin-top:6px; }}
+        .odor-pop .op-btn {{ margin-top:9px; width:100%; padding:6px 8px; font-size:11.5px; font-weight:600; color:#fff; background:#2563eb; border:0; border-radius:6px; cursor:pointer; }}
+        .odor-pop .op-btn:hover {{ background:#1d4ed8; }}
         /* Vet clinic marker (SVG divIcon has no box; keep pointer cursor) */
         .vet-clinic-divicon {{ cursor:pointer; }}
         .vet-clinic-divicon svg {{ display:block; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); }}
@@ -3675,6 +3702,13 @@ class CalvertCityPlumeEngine:
                             </span>
                             <label class="dep-toggle"><input type="checkbox" id="vet-clinics-toggle" checked><span class="dep-toggle-slider"></span></label>
                         </div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                            <span style="font-size:11px;color:var(--text-primary);display:flex;align-items:center;gap:6px;">
+                                <span class="loc-swatch loc-swatch-odor"></span>Resident Odor Reports
+                                <span style="color:var(--text-muted);font-size:9px;" id="odor-count"></span>
+                            </span>
+                            <label class="dep-toggle"><input type="checkbox" id="odor-reports-toggle" checked><span class="dep-toggle-slider"></span></label>
+                        </div>
                     </div>
                 </div>
 
@@ -3781,6 +3815,7 @@ class CalvertCityPlumeEngine:
         let depositionArchive = {{}};
         let activeDate = null, PLUME_DATA = null, regionalMonitorData = null;
         const VET_CLINICS = {vet_clinics_json};
+        const RESIDENT_ODOR_REPORTS = {odor_reports_json};   // {{ "YYYY-MM-DD": [{{lat,lon,hour,rating}}] }}
         const PLUME_MANIFEST = {manifest_json};   // {{ generated_at, dates:[{{date,label}}] }}
 
         // Friendly fatal-error card (opened via file://, or a pruned/missing date).
@@ -3809,6 +3844,7 @@ class CalvertCityPlumeEngine:
             const all = (PLUME_MANIFEST.dates || []).map(function (d) {{ return d.date; }});
             const params = new URLSearchParams(location.search);
             let target = params.get('date');
+            if (all.indexOf(target) < 0) target = PLUME_MANIFEST.landing;
             if (all.indexOf(target) < 0) target = all.length ? all[all.length - 1] : null;
             if (!target) {{ pd_showFatal('No simulation days are available yet. Check back after the next nightly update.'); return; }}
             try {{ await pd_fetchDate(target); }}
@@ -4475,6 +4511,8 @@ class CalvertCityPlumeEngine:
             recalculateDeposition();
             drawParticles();
             loadDepManifest(selectedDate);
+            pauseAtTime = null;
+            refreshOdorReports();
         }});
 
         function getMonitorColorAndStatus(val, thresholds) {{
@@ -4886,6 +4924,71 @@ class CalvertCityPlumeEngine:
         }});
         vetClinicLayer.addTo(map);   // shown by default; toggleable
         {{ const _vc = document.getElementById('vet-count'); if (_vc) _vc.textContent = '(' + ((typeof VET_CLINICS !== 'undefined') ? VET_CLINICS.length : 0) + ')'; }}
+
+        // ── Resident odor reports (Smell MyCity) filed on the active date ──
+        // Example days only (see RESIDENT_ODOR_REPORTS in the engine). Each report is a dot inside a
+        // half-mile ring, because the location is approximate, with the time it was filed as a label.
+        const ODOR_COLORS = {{ 1: '#22c55e', 2: '#facc15', 3: '#fb923c', 4: '#ef4444', 5: '#a855f7' }};
+        const ODOR_WORDS = {{ 1: 'just fine', 2: 'barely noticeable', 3: 'definitely noticeable', 4: 'getting pretty bad', 5: 'about as bad as it gets' }};
+        map.createPane('odorReportPane');
+        map.getPane('odorReportPane').style.zIndex = 640;   // above the plume layers and the particle canvas
+        const odorReportLayer = L.layerGroup().addTo(map);
+        let pauseAtTime = null;   // when set, playback stops on reaching this hour (see the animation loop)
+
+        function odorClock(h) {{
+            const mins = Math.round(h * 60), hh = Math.floor(mins / 60) % 24, mm = mins % 60;
+            return ((hh % 12) === 0 ? 12 : (hh % 12)) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
+        }}
+
+        // Run the animation from 2.5 hours before `target` and stop exactly on it, so the particles on
+        // screen are the ones released in the hours leading up to that time.
+        function playToHour(target) {{
+            if (!(target > 0 && target <= 24)) return;
+            const start = Math.max(0, target - 2.5);
+            particles = [];
+            nextSandboxId = 0;
+            lastSpawnTime = -999;
+            playbackTime = start;
+            prevPlaybackTime = start;
+            pauseAtTime = target;
+            isPlaying = true;
+            document.getElementById('play-icon').style.display = 'none';
+            document.getElementById('pause-icon').style.display = 'block';
+            map.closePopup();
+            updateHUD();
+            refreshDepLayers();
+        }}
+        window.pdPlayToHour = playToHour;
+
+        function refreshOdorReports() {{
+            odorReportLayer.clearLayers();
+            const list = (typeof RESIDENT_ODOR_REPORTS !== 'undefined' && RESIDENT_ODOR_REPORTS[activeDate]) || [];
+            const oc = document.getElementById('odor-count');
+            if (oc) oc.textContent = list.length ? '(' + list.length + ' this day)' : '(none shown this day)';
+            list.forEach(r => {{
+                const col = ODOR_COLORS[r.rating] || '#facc15';
+                L.circle([r.lat, r.lon], {{ pane: 'odorReportPane', radius: 800, color: '#111827', weight: 2,
+                    dashArray: '5 5', fillColor: col, fillOpacity: 0.22, interactive: false }}).addTo(odorReportLayer);
+                const dot = L.circleMarker([r.lat, r.lon], {{ pane: 'odorReportPane', radius: 8, color: '#111827',
+                    weight: 2.5, fillColor: col, fillOpacity: 1 }});
+                dot.bindTooltip('Odor report · ' + odorClock(r.hour), {{ permanent: true, direction: 'right',
+                    offset: [14, 0], className: 'odor-report-label' }});
+                dot.bindPopup('<div class="odor-pop">'
+                    + '<div class="op-title">Resident odor report</div>'
+                    + '<div>Filed at ' + odorClock(r.hour) + ', rated ' + r.rating + ' of 5 (' + (ODOR_WORDS[r.rating] || '') + ').</div>'
+                    + '<div class="op-note">Reported through the Smell MyCity app. The location is approximate (within about half a mile).</div>'
+                    + '<button class="op-btn" type="button" onclick="pdPlayToHour(' + r.hour + ')">Show the plume at this time</button>'
+                    + '</div>', {{ maxWidth: 260, className: 'vet-popup' }});
+                dot.addTo(odorReportLayer);
+            }});
+        }}
+        refreshOdorReports();
+        {{
+            const ot = document.getElementById('odor-reports-toggle');
+            if (ot) ot.addEventListener('change', e => {{
+                if (e.target.checked) odorReportLayer.addTo(map); else map.removeLayer(odorReportLayer);
+            }});
+        }}
 
         // LOCATIONS section wiring: Veterinary Clinics on/off + collapsible dropdown
         {{
@@ -5881,6 +5984,7 @@ class CalvertCityPlumeEngine:
         // Slider scrub
         timeSlider.addEventListener('input', (e) => {{
             const newTime = parseFloat(e.target.value);
+            pauseAtTime = null;
             if (Math.abs(newTime - playbackTime) > 0.3) {{
                 particles = [];
                 nextSandboxId = 0;
@@ -6279,6 +6383,15 @@ class CalvertCityPlumeEngine:
                 const dtHours = deltaSec * hourRate;
                 playbackTime += dtHours;
 
+                // "Show the plume at this time": stop exactly on the requested hour (this frame still draws).
+                if (pauseAtTime !== null && playbackTime >= pauseAtTime) {{
+                    playbackTime = pauseAtTime;
+                    pauseAtTime = null;
+                    isPlaying = false;
+                    document.getElementById('play-icon').style.display = 'block';
+                    document.getElementById('pause-icon').style.display = 'none';
+                }}
+
                 if (playbackTime > 24.0) {{
                     playbackTime = 0.0;
                     particles = [];
@@ -6316,6 +6429,10 @@ class CalvertCityPlumeEngine:
         // Boot
         requestAnimationFrame(tick);
         loadDepManifest(activeDate);
+        {{
+            const _t = parseFloat(new URLSearchParams(location.search).get('t'));
+            if (isFinite(_t)) playToHour(_t);
+        }}
     </script>
 </body>
 </html>
@@ -6393,6 +6510,7 @@ class CalvertCityPlumeEngine:
         manifest = {
             "generated_at": _dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
             "newest": newest_daily,
+            "landing": LANDING_DATE if LANDING_DATE in keep else None,
             "dates": ordered,
         }
         with open(os.path.join(self.workspace_dir, self.SITE_DIR, "data", "manifest.json"), "w") as f:

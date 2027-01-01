@@ -54,6 +54,15 @@ credential anywhere is the optional AQS key above.
 
 ---
 
+## 4. Resident odor reports (example days, added by hand)
+
+The "Resident Odor Reports" layer shows odor reports residents filed through the Smell MyCity app
+(CMU CREATE Lab, public data: https://smellmycity.org/data, API `https://api.smellpittsburgh.org/api/v2/smell_reports`).
+It is **not** a nightly feed. Reports are typed into `RESIDENT_ODOR_REPORTS` in
+`calvert_plume_engine_one_day.py` for chosen example days only, and a day with no entry shows no reports.
+Each entry keeps the local time the report was filed, its 1-5 rating, and the location rounded to 0.01 degree
+(Smell MyCity already skews locations for privacy); no free text from a report is published.
+
 ## Quick handoff checklist for the AQS/Drive pieces
 - [ ] Register your own **EPA AQS API key** (free) and update `fetch_aqs_data.py` defaults or pass flags.
 - [ ] Decide: share the existing AQS CSVs from Google Drive, **or** re-fetch with `fetch_aqs_data.py`.

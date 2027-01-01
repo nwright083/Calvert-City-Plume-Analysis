@@ -648,6 +648,8 @@
             recalculateDeposition();
             drawParticles();
             loadDepManifest(selectedDate);
+            pauseAtTime = null;
+            refreshOdorReports();
         });
 
         function getMonitorColorAndStatus(val, thresholds) {
@@ -1059,6 +1061,71 @@
         });
         vetClinicLayer.addTo(map);   // shown by default; toggleable
         { const _vc = document.getElementById('vet-count'); if (_vc) _vc.textContent = '(' + ((typeof VET_CLINICS !== 'undefined') ? VET_CLINICS.length : 0) + ')'; }
+
+        // ── Resident odor reports (Smell MyCity) filed on the active date ──
+        // Example days only (see RESIDENT_ODOR_REPORTS in the engine). Each report is a dot inside a
+        // half-mile ring, because the location is approximate, with the time it was filed as a label.
+        const ODOR_COLORS = { 1: '#22c55e', 2: '#facc15', 3: '#fb923c', 4: '#ef4444', 5: '#a855f7' };
+        const ODOR_WORDS = { 1: 'just fine', 2: 'barely noticeable', 3: 'definitely noticeable', 4: 'getting pretty bad', 5: 'about as bad as it gets' };
+        map.createPane('odorReportPane');
+        map.getPane('odorReportPane').style.zIndex = 640;   // above the plume layers and the particle canvas
+        const odorReportLayer = L.layerGroup().addTo(map);
+        let pauseAtTime = null;   // when set, playback stops on reaching this hour (see the animation loop)
+
+        function odorClock(h) {
+            const mins = Math.round(h * 60), hh = Math.floor(mins / 60) % 24, mm = mins % 60;
+            return ((hh % 12) === 0 ? 12 : (hh % 12)) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
+        }
+
+        // Run the animation from 2.5 hours before `target` and stop exactly on it, so the particles on
+        // screen are the ones released in the hours leading up to that time.
+        function playToHour(target) {
+            if (!(target > 0 && target <= 24)) return;
+            const start = Math.max(0, target - 2.5);
+            particles = [];
+            nextSandboxId = 0;
+            lastSpawnTime = -999;
+            playbackTime = start;
+            prevPlaybackTime = start;
+            pauseAtTime = target;
+            isPlaying = true;
+            document.getElementById('play-icon').style.display = 'none';
+            document.getElementById('pause-icon').style.display = 'block';
+            map.closePopup();
+            updateHUD();
+            refreshDepLayers();
+        }
+        window.pdPlayToHour = playToHour;
+
+        function refreshOdorReports() {
+            odorReportLayer.clearLayers();
+            const list = (typeof RESIDENT_ODOR_REPORTS !== 'undefined' && RESIDENT_ODOR_REPORTS[activeDate]) || [];
+            const oc = document.getElementById('odor-count');
+            if (oc) oc.textContent = list.length ? '(' + list.length + ' this day)' : '(none shown this day)';
+            list.forEach(r => {
+                const col = ODOR_COLORS[r.rating] || '#facc15';
+                L.circle([r.lat, r.lon], { pane: 'odorReportPane', radius: 800, color: '#111827', weight: 2,
+                    dashArray: '5 5', fillColor: col, fillOpacity: 0.22, interactive: false }).addTo(odorReportLayer);
+                const dot = L.circleMarker([r.lat, r.lon], { pane: 'odorReportPane', radius: 8, color: '#111827',
+                    weight: 2.5, fillColor: col, fillOpacity: 1 });
+                dot.bindTooltip('Odor report · ' + odorClock(r.hour), { permanent: true, direction: 'right',
+                    offset: [14, 0], className: 'odor-report-label' });
+                dot.bindPopup('<div class="odor-pop">'
+                    + '<div class="op-title">Resident odor report</div>'
+                    + '<div>Filed at ' + odorClock(r.hour) + ', rated ' + r.rating + ' of 5 (' + (ODOR_WORDS[r.rating] || '') + ').</div>'
+                    + '<div class="op-note">Reported through the Smell MyCity app. The location is approximate (within about half a mile).</div>'
+                    + '<button class="op-btn" type="button" onclick="pdPlayToHour(' + r.hour + ')">Show the plume at this time</button>'
+                    + '</div>', { maxWidth: 260, className: 'vet-popup' });
+                dot.addTo(odorReportLayer);
+            });
+        }
+        refreshOdorReports();
+        {
+            const ot = document.getElementById('odor-reports-toggle');
+            if (ot) ot.addEventListener('change', e => {
+                if (e.target.checked) odorReportLayer.addTo(map); else map.removeLayer(odorReportLayer);
+            });
+        }
 
         // LOCATIONS section wiring: Veterinary Clinics on/off + collapsible dropdown
         {
@@ -2054,6 +2121,7 @@
         // Slider scrub
         timeSlider.addEventListener('input', (e) => {
             const newTime = parseFloat(e.target.value);
+            pauseAtTime = null;
             if (Math.abs(newTime - playbackTime) > 0.3) {
                 particles = [];
                 nextSandboxId = 0;
@@ -2452,6 +2520,15 @@
                 const dtHours = deltaSec * hourRate;
                 playbackTime += dtHours;
 
+                // "Show the plume at this time": stop exactly on the requested hour (this frame still draws).
+                if (pauseAtTime !== null && playbackTime >= pauseAtTime) {
+                    playbackTime = pauseAtTime;
+                    pauseAtTime = null;
+                    isPlaying = false;
+                    document.getElementById('play-icon').style.display = 'block';
+                    document.getElementById('pause-icon').style.display = 'none';
+                }
+
                 if (playbackTime > 24.0) {
                     playbackTime = 0.0;
                     particles = [];
@@ -2489,4 +2566,8 @@
         // Boot
         requestAnimationFrame(tick);
         loadDepManifest(activeDate);
+        {
+            const _t = parseFloat(new URLSearchParams(location.search).get('t'));
+            if (isFinite(_t)) playToHour(_t);
+        }
     
