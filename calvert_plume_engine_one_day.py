@@ -62,7 +62,7 @@ PINNED_DATES = {
     "2024-01-08": "Storm — winds from the east (plume over Paducah)",
     "2025-02-15": "Heavy rain — strong deposition",
     "2025-03-08": "Southeast winds (toward Benton)",
-    "2026-12-02": "Resident odor report (6:30 AM)",
+    "2026-07-03": "Resident odor report (9:11 AM)",
 }
 # The day the page opens on when the address names none. Until now this was implicit: the page took the
 # LAST manifest entry, which is the latest-dated pinned day (2025-03-08), not the newest nightly day.
@@ -78,8 +78,7 @@ LANDING_DATE = "2025-03-08"
 # for privacy; the coordinates here are additionally rounded to 0.01 degree (about half a mile), and no
 # free text from the report is shown.
 RESIDENT_ODOR_REPORTS = {
-    "2026-12-02": [{"lat": 37.02, "lon": -88.31, "hour": 6.5, "rating": 2}],
-    "2026-12-03": [{"lat": 37.02, "lon": -88.31, "hour": 6.57, "rating": 2}],
+    "2026-07-03": [{"lat": 37.02, "lon": -88.31, "hour": 9.1875, "rating": 2}],
 }
 
 # --- LANDMARK LOCATIONS: VETERINARY CLINICS ---
@@ -4940,11 +4939,11 @@ class CalvertCityPlumeEngine:
             return ((hh % 12) === 0 ? 12 : (hh % 12)) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
         }}
 
-        // Run the animation from 2.5 hours before `target` and stop exactly on it, so the particles on
-        // screen are the ones released in the hours leading up to that time.
+        // Run the animation from midnight and stop exactly on `target`, so the picture is the one
+        // ordinary playback shows at that time (every particle released since the day began).
         function playToHour(target) {{
             if (!(target > 0 && target <= 24)) return;
-            const start = Math.max(0, target - 2.5);
+            const start = 0;
             particles = [];
             nextSandboxId = 0;
             lastSpawnTime = -999;
@@ -6430,7 +6429,10 @@ class CalvertCityPlumeEngine:
         requestAnimationFrame(tick);
         loadDepManifest(activeDate);
         {{
-            const _t = parseFloat(new URLSearchParams(location.search).get('t'));
+            const _q = new URLSearchParams(location.search);
+            const _sp = _q.get('speed');   // 1-5, the PLAYBACK SPEED choices (5 = fastest)
+            if (['1', '2', '3', '4', '5'].indexOf(_sp) >= 0) document.getElementById('speed-select').value = _sp;
+            const _t = parseFloat(_q.get('t'));
             if (isFinite(_t)) playToHour(_t);
         }}
     </script>

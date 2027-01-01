@@ -1077,11 +1077,11 @@
             return ((hh % 12) === 0 ? 12 : (hh % 12)) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
         }
 
-        // Run the animation from 2.5 hours before `target` and stop exactly on it, so the particles on
-        // screen are the ones released in the hours leading up to that time.
+        // Run the animation from midnight and stop exactly on `target`, so the picture is the one
+        // ordinary playback shows at that time (every particle released since the day began).
         function playToHour(target) {
             if (!(target > 0 && target <= 24)) return;
-            const start = Math.max(0, target - 2.5);
+            const start = 0;
             particles = [];
             nextSandboxId = 0;
             lastSpawnTime = -999;
@@ -2567,7 +2567,10 @@
         requestAnimationFrame(tick);
         loadDepManifest(activeDate);
         {
-            const _t = parseFloat(new URLSearchParams(location.search).get('t'));
+            const _q = new URLSearchParams(location.search);
+            const _sp = _q.get('speed');   // 1-5, the PLAYBACK SPEED choices (5 = fastest)
+            if (['1', '2', '3', '4', '5'].indexOf(_sp) >= 0) document.getElementById('speed-select').value = _sp;
+            const _t = parseFloat(_q.get('t'));
             if (isFinite(_t)) playToHour(_t);
         }
     
